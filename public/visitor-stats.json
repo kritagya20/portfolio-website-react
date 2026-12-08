@@ -1,9 +1,9 @@
 {
-  "lastUpdated": "2026-12-07T04:50:41.848Z",
+  "lastUpdated": "2026-12-08T08:47:23.036Z",
   "baseViews": 0,
   "baseUniques": 0,
-  "totalViews": 317,
-  "totalUniques": 27,
+  "totalViews": 326,
+  "totalUniques": 28,
   "daily": {
     "2026-08-06": {
       "views": 0,
@@ -492,6 +492,14 @@
     "2026-12-05": {
       "views": 3,
       "uniques": 1
+    },
+    "2026-12-06": {
+      "views": 9,
+      "uniques": 1
+    },
+    "2026-12-07": {
+      "views": 0,
+      "uniques": 0
     }
   }
 }
