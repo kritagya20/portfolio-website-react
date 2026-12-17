@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kritagya-portfolio-v2';
+const CACHE_NAME = 'kritagya-portfolio-v3';
 const ASSETS_TO_CACHE = [
   '/portfolio-website-react/',
   '/portfolio-website-react/index.html',
@@ -28,14 +28,41 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Fetch Event - Stale-While-Revalidate caching strategy
+// Fetch Event - Bypass cache for stats/cross-origin, Network-First for HTML, Stale-While-Revalidate for assets
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
-  // Always fetch visitor-stats.json from the network — never serve from cache
-  // This ensures the visitor count is always fresh after each daily update
-  if (event.request.url.includes('visitor-stats.json')) {
-    event.respondWith(fetch(event.request));
+  const requestUrl = event.request.url;
+
+  // Never intercept visitor-stats.json or cross-origin requests (e.g. raw.githubusercontent.com)
+  // so browser cache: 'no-store' and cache-busting query params hit the live origin directly
+  if (
+    requestUrl.includes('visitor-stats.json') ||
+    !requestUrl.startsWith(self.location.origin)
+  ) {
+    return;
+  }
+
+  // Use Network-First for HTML navigation so users always receive the latest deployed bundle references
+  const isHtmlRequest =
+    event.request.mode === 'navigate' ||
+    requestUrl.endsWith('/portfolio-website-react/') ||
+    requestUrl.endsWith('/index.html');
+
+  if (isHtmlRequest) {
+    event.respondWith(
+      fetch(event.request, { cache: 'no-cache' })
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+            const responseToCache = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(event.request, responseToCache);
+            });
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match(event.request))
+    );
     return;
   }
 

@@ -19,8 +19,13 @@ ReactDOM.createRoot(document.getElementById('root')).render(
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
     const swPath = `${import.meta.env.BASE_URL}sw.js`;
-    navigator.serviceWorker.register(swPath).catch((err) => {
-      console.warn('ServiceWorker registration failed:', err);
-    });
+    navigator.serviceWorker
+      .register(swPath, { updateViaCache: 'none' })
+      .then((registration) => {
+        registration.update().catch(() => {});
+      })
+      .catch((err) => {
+        console.warn('ServiceWorker registration failed:', err);
+      });
   });
 }
