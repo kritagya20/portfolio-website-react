@@ -70,6 +70,25 @@ jobs:
           name: github-pages-${{ github.run_attempt }}
           path: './dist'
 
+      # GitHub can take a few seconds to list a new artifact, and deploy-pages fails if it isn't listed yet
+      - name: Wait for artifact to be available
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_NAME: github-pages-${{ github.run_attempt }}
+        run: |
+          url="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$ARTIFACT_NAME"
+          for i in $(seq 1 24); do
+            count=$(curl -sf -m 10 -H "Authorization: Bearer $GH_TOKEN" "$url" | jq -r '.total_count') || count=0
+            if [ "$count" = "1" ]; then
+              echo "Artifact $ARTIFACT_NAME is available"
+              exit 0
+            fi
+            echo "Attempt $i: artifact not listed yet, retrying in 5s"
+            sleep 5
+          done
+          echo "::error::Artifact $ARTIFACT_NAME was not listed after 2 minutes"
+          exit 1
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
