@@ -152,6 +152,8 @@ export default function StarfieldCanvas() {
       windowHalfX = window.innerWidth / 2;
       windowHalfY = window.innerHeight / 2;
       resizeCanvas();
+      // Resizing clears the canvas, so draw the still image again
+      if (prefersReducedMotion) renderFrame(performance.now());
     };
 
     let isTabVisible = !document.hidden;
@@ -319,7 +321,12 @@ export default function StarfieldCanvas() {
       animationFrameId = requestAnimationFrame(animate);
     };
 
-    animationFrameId = requestAnimationFrame(animate);
+    // Reduced motion gets one still image instead of the drifting stars
+    if (prefersReducedMotion) {
+      renderFrame(performance.now());
+    } else {
+      animationFrameId = requestAnimationFrame(animate);
+    }
 
     return () => {
       if (inactivityTimer) clearTimeout(inactivityTimer);

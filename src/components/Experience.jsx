@@ -251,12 +251,6 @@ export default function Experience() {
               transition={{ type: 'spring', stiffness: 320, damping: 28 }}
               onClick={(e) => e.stopPropagation()}
             >
-              {/* Corner HUD Telemetry Brackets */}
-              <div className="hud-bracket tl" />
-              <div className="hud-bracket tr" />
-              <div className="hud-bracket bl" />
-              <div className="hud-bracket br" />
-
               <button
                 type="button"
                 className="exp-modal-close"

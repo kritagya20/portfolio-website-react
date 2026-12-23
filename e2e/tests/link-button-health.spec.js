@@ -4,7 +4,6 @@ import { HeroPage } from '../pages/HeroPage.js';
 import { AboutPage } from '../pages/AboutPage.js';
 import { ExperiencePage } from '../pages/ExperiencePage.js';
 import { ProjectsPage } from '../pages/ProjectsPage.js';
-import { PlaygroundPage } from '../pages/PlaygroundPage.js';
 import { ContactPage } from '../pages/ContactPage.js';
 import { SocialsFooterPage } from '../pages/SocialsFooterPage.js';
 import { Logger } from '../core/logger.js';
@@ -204,45 +203,21 @@ test.describe('Link & Button Health Check Suite [@module:HealthCheck]', () => {
     await expect(exp.modalDialog).toBeHidden();
   });
 
-  test('TC_BTN_005: Projects carousel Prev, Next, and Pagination dot buttons function correctly', async ({ page }) => {
-    Logger.step('TC_BTN_005: Verifying Projects carousel control buttons');
+  test('TC_BTN_005: Project card Details trigger and Cosmic Dossier modal close button function correctly', async ({ page }) => {
+    Logger.step('TC_BTN_005: Verifying Project card Details button & dossier modal close button');
     await page.goto('/');
 
     const projects = new ProjectsPage(page);
     await projects.section.scrollIntoViewIfNeeded();
 
-    await expect(projects.prevBtn).toBeDisabled(); // Disabled on first slide
+    const detailsBtn = projects.getDetailsBtn(0);
+    await expect(detailsBtn).toBeEnabled();
+    await projects.openProjectDossier(0);
+    await expect(projects.modalDialog).toBeVisible();
 
-    if (await projects.nextBtn.isEnabled()) {
-      await projects.nextSlide();
-      await expect(projects.prevBtn).toBeEnabled();
-      await projects.prevSlide();
-      await expect(projects.prevBtn).toBeDisabled();
-    }
-
-    const dot1 = projects.getDotBtn(1);
-    if (await dot1.isVisible()) {
-      await projects.goToSlide(1);
-      await expect(dot1).toHaveClass(/active/);
-    }
-  });
-
-  test('TC_BTN_006: Playground game tiles and game close button function correctly', async ({ page }) => {
-    Logger.step('TC_BTN_006: Verifying Playground game tile buttons & close button');
-    await page.goto('/');
-
-    const plg = new PlaygroundPage(page);
-    await plg.section.scrollIntoViewIfNeeded();
-
-    const circleTile = plg.getGameTile('circle');
-    await expect(circleTile).toBeEnabled();
-
-    await plg.launchGame('circle');
-    await expect(plg.gameModal).toBeVisible();
-
-    await expect(plg.modalCloseBtn).toBeEnabled();
-    await plg.closeGameModal();
-    await expect(plg.gameModal).toBeHidden();
+    await expect(projects.modalCloseBtn).toBeEnabled();
+    await projects.closeProjectDossier();
+    await expect(projects.modalDialog).toBeHidden();
   });
 
   test('TC_BTN_007: Contact Form Submit button functions correctly', async ({ page }) => {

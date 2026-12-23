@@ -32,7 +32,6 @@ export const navLinks = [
   { id: 'about', label: 'About' },
   { id: 'experience', label: 'Experience' },
   { id: 'projects', label: 'Projects' },
-  { id: 'playground', label: 'Playground' },
   { id: 'contact', label: 'Contact' },
 ];
 
@@ -270,7 +269,6 @@ export const projectsHeader = {
   eyebrow: 'Recent Projects',
   title: 'Featured Missions',
   titleAccent: 'Missions',
-  sub: 'A showcase of backend services, distributed platforms, and high-reliability systems I’ve architected and built.',
 };
 
 export const projects = [
@@ -351,7 +349,7 @@ export const projects = [
   },
   {
     title: 'Droplink — P2P File Transfer',
-    type: 'Full Stack & WebRTC',
+    type: 'WebRTC',
     desc: 'A privacy-first, peer-to-peer file transfer app that sends files directly between two browsers with no account, no install, and no copy left on a server. A lightweight in-memory Go pairing server introduces the devices, while files travel over an encrypted WebRTC connection. Supports link, QR code, and 8-character code pairing, number-match approval to block unseen joins, and SHA-256 integrity verification on arrival.',
     tech: [
       'Go',
@@ -363,7 +361,7 @@ export const projects = [
       'Docker',
     ],
     links: {
-      live: null,
+      live: 'https://droplink.kritagya2022.workers.dev/',
       code: 'https://github.com/kritagya20/Droplink',
     },
     featured: false,

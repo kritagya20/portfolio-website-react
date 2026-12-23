@@ -7,87 +7,67 @@ export class ProjectsPage {
 
   // Locators
   get section() { return this.page.getByTestId('projects__container_section'); }
-  get carouselContainer() { return this.page.locator('[test-id="projects__carousel_container"], .projects-carousel-container'); }
-  get prevBtn() { return this.page.getByTestId('projects__prev_btn'); }
-  get nextBtn() { return this.page.getByTestId('projects__next_btn'); }
+  get bentoGrid() { return this.page.getByTestId('projects__bento_grid'); }
+  get allCards() { return this.page.getByTestId('projects__project_card'); }
   get githubCtaLink() { return this.page.getByTestId('projects__githubCta_link'); }
-  get counterPill() { return this.page.locator('[test-id="projects__counter_pill"], .orbital-counter-pill'); }
-  get counterCurrent() { return this.page.locator('[test-id="projects__counter_current"], .orbital-counter-current'); }
-  get counterTotal() { return this.page.locator('[test-id="projects__counter_total"], .orbital-counter-total'); }
-  get activeCard() { return this.page.locator('.orbital-card-frame.active-frame'); }
+  get modalDialog() { return this.page.getByTestId('projects__dossier_modal'); }
+  get modalOverlay() { return this.page.getByTestId('projects__modal_overlay'); }
+  get modalCloseBtn() { return this.page.getByTestId('projects__modalClose_btn'); }
+  get modalHeading() { return this.page.getByTestId('projects__modal_heading'); }
+  get modalDesc() { return this.page.getByTestId('projects__modal_desc'); }
+  get modalTechChips() { return this.modalDialog.locator('.exp-modal-footer .tech'); }
+  get modalCodeLink() { return this.page.getByTestId('projects__modalCode_link'); }
+  get modalLiveLink() { return this.page.getByTestId('projects__modalLive_link'); }
+  get modalInternalBadge() { return this.page.getByTestId('projects__modalInternal_badge'); }
 
   getProjectCard(index) {
-    return this.page.getByTestId('projects__project_card').nth(index);
+    return this.allCards.nth(index);
+  }
+
+  getCardSummary(index) {
+    return this.getProjectCard(index).getByTestId('projects__card_summary');
+  }
+
+  getCardTechChips(index) {
+    return this.getProjectCard(index).locator('[test-id="projects__card_techRow"] .tech');
+  }
+
+  getTechOverflowChip(index) {
+    return this.getProjectCard(index).getByTestId('projects__tech_overflow');
   }
 
   getCodeLink(index) {
-    return this.getProjectCard(index).locator('[test-id="projects__code_link"]');
+    return this.getProjectCard(index).getByTestId('projects__code_link');
   }
 
   getLiveLink(index) {
-    return this.getProjectCard(index).locator('[test-id="projects__live_link"]');
+    return this.getProjectCard(index).getByTestId('projects__live_link');
   }
 
   getInternalBadge(index) {
-    return this.getProjectCard(index).locator('[test-id="projects__internal_badge"]');
+    return this.getProjectCard(index).getByTestId('projects__internal_badge');
   }
 
-  getDotBtn(index) {
-    return this.page.locator('.orbital-dot').nth(index);
+  getDetailsBtn(index) {
+    return this.getProjectCard(index).getByTestId('projects__details_btn');
   }
 
   // Actions
-  async nextSlide() {
-    Logger.info('Clicking next slide button on project carousel');
-    await this.nextBtn.click();
+  async openProjectDossier(index = 0) {
+    Logger.info(`Opening project dossier modal for card #${index}`);
+    await this.getDetailsBtn(index).click();
+    await this.modalDialog.waitFor({ state: 'visible' });
   }
 
-  async prevSlide() {
-    Logger.info('Clicking previous slide button on project carousel');
-    await this.prevBtn.click();
-  }
-
-  async goToSlide(index) {
-    Logger.info(`Navigating directly to carousel slide #${index}`);
-    await this.clickCard(index);
-  }
-
-  async clickCard(index) {
+  async clickProjectCard(index = 0) {
     Logger.info(`Clicking project card #${index} directly`);
-    await this.getProjectCard(index).dispatchEvent('click');
+    await this.getProjectCard(index).click();
+    await this.modalDialog.waitFor({ state: 'visible' });
   }
 
-  async getCurrentSlideNumber() {
-    return (await this.counterCurrent.innerText()).trim();
-  }
-
-  async swipeLeft(distance = 100) {
-    Logger.info(`Simulating touch swipe left by ${distance}px`);
-    await this.carouselContainer.evaluate((el, dist) => {
-      const startX = 300;
-      const endX = startX - dist;
-      
-      const touchStart = new Touch({ identifier: Date.now(), target: el, clientX: startX, clientY: 100 });
-      const touchMove = new Touch({ identifier: Date.now(), target: el, clientX: endX, clientY: 100 });
-
-      el.dispatchEvent(new TouchEvent('touchstart', { touches: [touchStart], targetTouches: [touchStart], changedTouches: [touchStart], bubbles: true, cancelable: true }));
-      el.dispatchEvent(new TouchEvent('touchmove', { touches: [touchMove], targetTouches: [touchMove], changedTouches: [touchMove], bubbles: true, cancelable: true }));
-      el.dispatchEvent(new TouchEvent('touchend', { touches: [], targetTouches: [], changedTouches: [touchMove], bubbles: true, cancelable: true }));
-    }, distance);
-  }
-
-  async swipeRight(distance = 100) {
-    Logger.info(`Simulating touch swipe right by ${distance}px`);
-    await this.carouselContainer.evaluate((el, dist) => {
-      const startX = 100;
-      const endX = startX + dist;
-
-      const touchStart = new Touch({ identifier: Date.now(), target: el, clientX: startX, clientY: 100 });
-      const touchMove = new Touch({ identifier: Date.now(), target: el, clientX: endX, clientY: 100 });
-
-      el.dispatchEvent(new TouchEvent('touchstart', { touches: [touchStart], targetTouches: [touchStart], changedTouches: [touchStart], bubbles: true, cancelable: true }));
-      el.dispatchEvent(new TouchEvent('touchmove', { touches: [touchMove], targetTouches: [touchMove], changedTouches: [touchMove], bubbles: true, cancelable: true }));
-      el.dispatchEvent(new TouchEvent('touchend', { touches: [], targetTouches: [], changedTouches: [touchMove], bubbles: true, cancelable: true }));
-    }, distance);
+  async closeProjectDossier() {
+    Logger.info('Closing project dossier modal');
+    await this.modalCloseBtn.click();
+    await this.modalDialog.waitFor({ state: 'hidden' });
   }
 }

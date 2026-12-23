@@ -68,4 +68,24 @@ test.describe('Hero Section E2E Suite [@module:Hero]', () => {
       await page.waitForTimeout(50);
     }
   });
+
+  test('TC_HERO_EC02: [Edge Case] Starfield stays still when reduced motion is requested', async ({ page }) => {
+    Logger.step('TC_HERO_EC02: Reduced motion starfield');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+
+    const canvas = page.locator('#bg-canvas');
+    const readPixels = () => canvas.evaluate((el) => el.toDataURL());
+    const hasStars = () => canvas.evaluate((el) =>
+      el.getContext('2d').getImageData(0, 0, el.width, el.height).data.some((value) => value > 0));
+
+    await expect.poll(hasStars).toBe(true);
+    const before = await readPixels();
+    await page.waitForTimeout(1000);
+    expect(await readPixels()).toBe(before);
+
+    // Resizing clears a canvas, so the still image has to be drawn again
+    await page.setViewportSize({ width: 900, height: 700 });
+    await expect.poll(hasStars).toBe(true);
+  });
 });

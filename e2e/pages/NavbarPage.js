@@ -17,7 +17,7 @@ export class NavbarPage {
   get drawerThemeBtn() { return this.page.getByTestId('navbar__drawerTheme_btn'); }
 
   getNavLink(linkId) {
-    const linkMap = { home: 0, about: 1, experience: 2, projects: 3, playground: 4, contact: 5 };
+    const linkMap = { home: 0, about: 1, experience: 2, projects: 3, contact: 4 };
     const index = typeof linkId === 'number' ? linkId : linkMap[linkId];
     return index !== undefined
       ? this.page.getByTestId('navbar__nav_link').nth(index)
@@ -25,7 +25,7 @@ export class NavbarPage {
   }
 
   getMobileNavLink(linkId) {
-    const linkMap = { home: 0, about: 1, experience: 2, projects: 3, playground: 4, contact: 5 };
+    const linkMap = { home: 0, about: 1, experience: 2, projects: 3, contact: 4 };
     const index = typeof linkId === 'number' ? linkId : linkMap[linkId];
     return index !== undefined
       ? this.page.getByTestId('navbar__drawer_link').nth(index)

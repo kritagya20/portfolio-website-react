@@ -1,210 +1,99 @@
 import { useState, useEffect, useRef } from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { projects, githubProfileUrl, projectsHeader } from '../data/portfolio.js';
 import { GithubSvg } from '../icon_jsx';
 import ScrambleText from './ScrambleText.jsx';
+import { useScrollLock } from '../hooks/useScrollLock.js';
+import { useDialogFocus } from '../hooks/useDialogFocus.js';
+
+const STANDARD_TECH_LIMIT = 3;
+const LEAD_TECH_LIMIT = 4;
 
 export default function Projects() {
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [viewportWidth, setViewportWidth] = useState(
-    typeof window !== 'undefined' ? window.innerWidth : 1200
-  );
+  const [selectedProject, setSelectedProject] = useState(null);
+  const [highlightedIndex, setHighlightedIndex] = useState(null);
+  const sectionRef = useRef(null);
+  const dossierRef = useRef(null);
+  const highlightTimerRef = useRef(null);
 
-  useEffect(() => {
-    const handleResize = () => setViewportWidth(window.innerWidth);
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+  useScrollLock(Boolean(selectedProject));
+  useDialogFocus(dossierRef, Boolean(selectedProject));
 
-  const maxIndex = Math.max(0, projects.length - 1);
-
-  const prev = () => {
-    setCurrentIndex((c) => Math.max(0, c - 1));
-  };
-
-  const next = () => {
-    setCurrentIndex((c) => Math.min(maxIndex, c + 1));
-  };
-
-  // Keyboard arrow navigation
+  // Close dossier modal on Escape key
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-      if (e.key === 'ArrowLeft') {
-        prev();
-      } else if (e.key === 'ArrowRight') {
-        next();
+      if (e.key === 'Escape') {
+        setSelectedProject(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [maxIndex]);
+  }, []);
 
-  // Listen for direct satellite tag navigation events
+  // Listen for direct satellite / navbar navigation events
   useEffect(() => {
-    const handleSelectSlide = (e) => {
+    const handleSelectProject = (e) => {
       const targetIdx = e.detail?.index;
-      if (typeof targetIdx === 'number') {
-        const maxIdx = Math.max(0, projects.length - 1);
-        setCurrentIndex(Math.min(targetIdx, maxIdx));
+      const clampedIdx =
+        typeof targetIdx === 'number'
+          ? Math.max(0, Math.min(targetIdx, projects.length - 1))
+          : 0;
+
+      if (highlightTimerRef.current) {
+        clearTimeout(highlightTimerRef.current);
       }
+      setHighlightedIndex(clampedIdx);
+      highlightTimerRef.current = setTimeout(() => {
+        setHighlightedIndex(null);
+      }, 2200);
 
-      // Calculate scroll position to place project carousel in vertical center of viewport
       requestAnimationFrame(() => {
-        const container = document.querySelector('.projects-carousel-container');
-        if (container) {
-          const rect = container.getBoundingClientRect();
-          const elementCenterY = window.scrollY + rect.top + (rect.height / 2);
-          const viewportCenterY = window.innerHeight / 2;
-          const targetScrollTop = Math.max(0, elementCenterY - viewportCenterY);
+        const targetCard = document.querySelector(
+          `[data-project-index="${clampedIdx}"]`
+        );
+        const section = sectionRef.current;
+        if (!section || !targetCard) return;
 
-          window.scrollTo({
-            top: targetScrollTop,
-            behavior: 'auto',
-          });
+        // Scroll to the section heading, or to the card itself when it would end up below the screen
+        const cardBottom =
+          targetCard.getBoundingClientRect().bottom - section.getBoundingClientRect().top;
+        const navbarOffset = parseFloat(getComputedStyle(section).scrollMarginTop) || 0;
+        const isCardBelowScreen =
+          clampedIdx > 0 && navbarOffset + cardBottom > window.innerHeight;
+
+        if (isCardBelowScreen) {
+          targetCard.scrollIntoView({ behavior: 'auto', block: 'center' });
+        } else {
+          section.scrollIntoView({ behavior: 'auto', block: 'start' });
         }
       });
     };
 
-    window.addEventListener('selectProjectSlide', handleSelectSlide);
-    return () => window.removeEventListener('selectProjectSlide', handleSelectSlide);
+    window.addEventListener('selectProjectSlide', handleSelectProject);
+    return () => {
+      window.removeEventListener('selectProjectSlide', handleSelectProject);
+      if (highlightTimerRef.current) {
+        clearTimeout(highlightTimerRef.current);
+      }
+    };
   }, []);
 
-  const touchStartRef = useRef(0);
-  const touchEndRef = useRef(0);
-
-  const handleTouchStart = (e) => {
-    touchStartRef.current = e.targetTouches[0].clientX;
-    touchEndRef.current = e.targetTouches[0].clientX;
-  };
-
-  const handleTouchMove = (e) => {
-    touchEndRef.current = e.targetTouches[0].clientX;
-  };
-
-  const handleTouchEnd = () => {
-    if (!touchStartRef.current || !touchEndRef.current) return;
-    const distance = touchStartRef.current - touchEndRef.current;
-    const minSwipeDistance = 40;
-
-    if (distance > minSwipeDistance) {
-      next();
-    } else if (distance < -minSwipeDistance) {
-      prev();
+  const handleCardKeyDown = (e, project) => {
+    // Let the links and button inside the card handle their own keys
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      setSelectedProject(project);
     }
-  };
-
-  // 3D Orbital Perspective transform calculation
-  const getCardTransform = (idx) => {
-    const offset = idx - currentIndex;
-    const absOffset = Math.abs(offset);
-    const isMobile = viewportWidth < 640;
-    const isTablet = viewportWidth >= 640 && viewportWidth < 1024;
-
-    if (offset === 0) {
-      return {
-        x: '0px',
-        y: '0px',
-        z: 40,
-        rotateY: 0,
-        scale: 1,
-        opacity: 1,
-        zIndex: 30,
-        pointerEvents: 'auto',
-      };
-    }
-
-    if (isMobile) {
-      if (absOffset === 1) {
-        return {
-          x: offset > 0 ? '70%' : '-70%',
-          y: '6px',
-          z: -50,
-          rotateY: offset > 0 ? -14 : 14,
-          scale: 0.85,
-          opacity: 0.45,
-          zIndex: 20,
-          pointerEvents: 'auto',
-        };
-      }
-      return {
-        x: offset > 0 ? '110%' : '-110%',
-        y: '12px',
-        z: -120,
-        rotateY: offset > 0 ? -22 : 22,
-        scale: 0.72,
-        opacity: 0,
-        zIndex: 10 - absOffset,
-        pointerEvents: 'none',
-      };
-    }
-
-    if (isTablet) {
-      if (absOffset === 1) {
-        return {
-          x: offset > 0 ? '220px' : '-220px',
-          y: '6px',
-          z: -70,
-          rotateY: offset > 0 ? -16 : 16,
-          scale: 0.86,
-          opacity: 0.65,
-          zIndex: 20,
-          pointerEvents: 'auto',
-        };
-      }
-      return {
-        x: offset > 0 ? '420px' : '-420px',
-        y: '14px',
-        z: -180,
-        rotateY: offset > 0 ? -26 : 26,
-        scale: 0.74,
-        opacity: 0,
-        zIndex: 10 - absOffset,
-        pointerEvents: 'none',
-      };
-    }
-
-    // Desktop (>= 1024px)
-    if (absOffset === 1) {
-      return {
-        x: offset > 0 ? '290px' : '-290px',
-        y: '6px',
-        z: -70,
-        rotateY: offset > 0 ? -18 : 18,
-        scale: 0.88,
-        opacity: 0.72,
-        zIndex: 20,
-        pointerEvents: 'auto',
-      };
-    }
-
-    if (absOffset === 2) {
-      return {
-        x: offset > 0 ? '520px' : '-520px',
-        y: '14px',
-        z: -180,
-        rotateY: offset > 0 ? -26 : 26,
-        scale: 0.75,
-        opacity: 0.35,
-        zIndex: 10,
-        pointerEvents: 'auto',
-      };
-    }
-
-    return {
-      x: offset > 0 ? '700px' : '-700px',
-      y: '22px',
-      z: -280,
-      rotateY: offset > 0 ? -36 : 36,
-      scale: 0.65,
-      opacity: 0,
-      zIndex: 5,
-      pointerEvents: 'none',
-    };
   };
 
   return (
-    <section id="projects" className="section" test-id="projects__container_section">
+    <section
+      id="projects"
+      ref={sectionRef}
+      className="section"
+      test-id="projects__container_section"
+    >
       <div className="container">
         <div className="projects-header-row">
           <motion.div
@@ -222,150 +111,128 @@ export default function Projects() {
           </motion.div>
         </div>
 
-        {/* 3D Orbital Perspective Stage */}
-        <div
-          className="projects-carousel-container orbital-deck-container"
-          test-id="projects__carousel_container"
-          onTouchStart={handleTouchStart}
-          onTouchMove={handleTouchMove}
-          onTouchEnd={handleTouchEnd}
-        >
-          <div className="orbital-deck-stage" test-id="projects__deck_stage">
-            {projects.map((p, idx) => {
-              const isSelected = idx === currentIndex;
-              const cardAnim = getCardTransform(idx);
-              const isInternal = p.type === 'Internal' || (!p.links?.code && !p.links?.live);
+        {/* Responsive Cosmic Bento Grid (All projects visible at once: 3 -> 2 -> 1 columns) */}
+        <div className="projects-bento-grid" test-id="projects__bento_grid">
+          {projects.map((p, idx) => {
+            const isLead = idx === 0 && p.featured;
+            const isHighlighted = highlightedIndex === idx;
+            const isInternal = p.type === 'Internal' || (!p.links?.code && !p.links?.live);
+            const techLimit = isLead ? LEAD_TECH_LIMIT : STANDARD_TECH_LIMIT;
+            const visibleTech = p.tech.slice(0, techLimit);
+            const extraTechCount = Math.max(0, p.tech.length - techLimit);
 
-              return (
-                <motion.div
-                  key={p.title}
-                  className={`orbital-card-frame ${isSelected ? 'active-frame' : 'inactive-frame'}`}
-                  test-id="projects__project_card"
-                  animate={{
-                    x: cardAnim.x,
-                    y: cardAnim.y,
-                    z: cardAnim.z,
-                    rotateY: cardAnim.rotateY,
-                    scale: cardAnim.scale,
-                    opacity: cardAnim.opacity,
-                    zIndex: cardAnim.zIndex,
-                  }}
-                  transition={{
-                    type: 'spring',
-                    stiffness: 280,
-                    damping: 28,
-                    mass: 0.85,
-                  }}
-                  onClick={() => {
-                    if (!isSelected) setCurrentIndex(idx);
-                  }}
-                  onTouchEnd={(e) => {
-                    const dist = Math.abs(touchStartRef.current - touchEndRef.current);
-                    if (dist < 15 && !isSelected) {
+            return (
+              <motion.article
+                key={p.title}
+                data-project-index={idx}
+                className={[
+                  'card',
+                  'project',
+                  'project-bento-card',
+                  isLead ? 'project-bento-lead' : '',
+                  p.featured ? 'is-featured' : '',
+                  isHighlighted ? 'is-highlighted' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                test-id="projects__project_card"
+                role="button"
+                tabIndex={0}
+                aria-label={`Inspect ${p.title} project dossier`}
+                initial={{ opacity: 0, y: 24 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.15 }}
+                transition={{ duration: 0.45, delay: idx * 0.06, ease: 'easeOut' }}
+                onClick={() => setSelectedProject(p)}
+                onKeyDown={(e) => handleCardKeyDown(e, p)}
+              >
+                <div className="card-nebula-glow" aria-hidden="true" />
+
+                <div className="project-content-lead">
+                  <div className="tag-row">
+                    <span className="badge badge-type" title={p.type}>
+                      {p.type}
+                    </span>
+                  </div>
+                  <h3>{p.title}</h3>
+                  <p className="project-summary" test-id="projects__card_summary">
+                    {p.desc}
+                  </p>
+                </div>
+
+                <div className="tech-row" test-id="projects__card_techRow">
+                  {visibleTech.map((t) => (
+                    <span key={t} className="tech">
+                      {t}
+                    </span>
+                  ))}
+                  {extraTechCount > 0 && (
+                    <span
+                      className="tech tech-more"
+                      test-id="projects__tech_overflow"
+                      title={`${extraTechCount} more technologies`}
+                    >
+                      +{extraTechCount}
+                    </span>
+                  )}
+                </div>
+
+                <div className="actions">
+                  <div className="actions-links">
+                    {p.links?.code && (
+                      <a
+                        className="icon-btn"
+                        href={p.links.code}
+                        target="_blank"
+                        rel="noreferrer"
+                        test-id="projects__code_link"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <GithubSvg className="icon" />
+                        Code
+                      </a>
+                    )}
+                    {p.links?.live && (
+                      <a
+                        className="icon-btn"
+                        href={p.links.live}
+                        target="_blank"
+                        rel="noreferrer"
+                        test-id="projects__live_link"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        ↗ Live
+                      </a>
+                    )}
+                    {isInternal && (
+                      <span
+                        className="icon-btn icon-btn-muted"
+                        title="Built inside an organization — source not publicly available"
+                        test-id="projects__internal_badge"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        🔒 Internal Project
+                      </span>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    className="project-dossier-trigger"
+                    test-id="projects__details_btn"
+                    aria-label={`View full details for ${p.title}`}
+                    onClick={(e) => {
                       e.stopPropagation();
-                      setCurrentIndex(idx);
-                    }
-                  }}
-                  style={{
-                    pointerEvents: cardAnim.pointerEvents,
-                    cursor: isSelected ? 'default' : 'pointer',
-                  }}
-                >
-                  <article className="card project">
-                    <div className="card-nebula-glow" aria-hidden="true" />
-
-                    <div className="project-content-lead">
-                      <div className="tag-row">
-                        <span className="badge badge-type" title={p.type}>{p.type}</span>
-                      </div>
-                      <h3>{p.title}</h3>
-                      <p>{p.desc}</p>
-                    </div>
-
-                    <div className="tech-row">
-                      {p.tech.map((t) => (
-                        <span key={t} className="tech">
-                          {t}
-                        </span>
-                      ))}
-                    </div>
-
-                    <div className="actions">
-                      {p.links?.code && (
-                        <a
-                          className="icon-btn"
-                          href={p.links.code}
-                          target="_blank"
-                          rel="noreferrer"
-                          test-id="projects__code_link"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <GithubSvg className="icon" />
-                          Code
-                        </a>
-                      )}
-                      {p.links?.live && (
-                        <a
-                          className="icon-btn"
-                          href={p.links.live}
-                          target="_blank"
-                          rel="noreferrer"
-                          test-id="projects__live_link"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          ↗ Live
-                        </a>
-                      )}
-                      {isInternal && (
-                        <span
-                          className="icon-btn"
-                          style={{ opacity: 0.7, cursor: 'default' }}
-                          title="Built inside an organization — source not publicly available"
-                          test-id="projects__internal_badge"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          🔒 Internal Project
-                        </span>
-                      )}
-                    </div>
-                  </article>
-                </motion.div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Sleek Orbital Telemetry Dock (Numbers in center between side button icons) */}
-        <div className="orbital-telemetry-dock" test-id="projects__telemetry_dock">
-          <button
-            className="orbital-nav-circle-btn"
-            onClick={prev}
-            disabled={currentIndex === 0}
-            aria-label="Previous project"
-            test-id="projects__prev_btn"
-          >
-            <svg viewBox="0 0 24 24" className="nav-chevron-svg">
-              <polyline points="15 18 9 12 15 6" />
-            </svg>
-          </button>
-
-          <div className="orbital-counter-pill" test-id="projects__counter_pill" aria-label={`Project ${currentIndex + 1} of ${projects.length}`}>
-            <span className="orbital-counter-current" test-id="projects__counter_current">{String(currentIndex + 1).padStart(2, '0')}</span>
-            <span className="orbital-counter-divider">/</span>
-            <span className="orbital-counter-total" test-id="projects__counter_total">{String(projects.length).padStart(2, '0')}</span>
-          </div>
-
-          <button
-            className="orbital-nav-circle-btn"
-            onClick={next}
-            disabled={currentIndex >= maxIndex}
-            aria-label="Next project"
-            test-id="projects__next_btn"
-          >
-            <svg viewBox="0 0 24 24" className="nav-chevron-svg">
-              <polyline points="9 18 15 12 9 6" />
-            </svg>
-          </button>
+                      setSelectedProject(p);
+                    }}
+                  >
+                    <span>Details</span>
+                    <span className="link-icon" aria-hidden="true">↗</span>
+                  </button>
+                </div>
+              </motion.article>
+            );
+          })}
         </div>
 
         <motion.div
@@ -387,6 +254,110 @@ export default function Projects() {
           </a>
         </motion.div>
       </div>
+
+      {/* Reused Fullscreen Cosmic Dossier Modal */}
+      <AnimatePresence>
+        {selectedProject && (
+          <motion.div
+            className="exp-modal-backdrop"
+            test-id="projects__modal_overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setSelectedProject(null)}
+          >
+            <motion.div
+              ref={dossierRef}
+              className="exp-modal-content project-dossier-modal"
+              test-id="projects__dossier_modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="project-dossier-title"
+              initial={{ opacity: 0, scale: 0.9, y: 30 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: 30 }}
+              transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                className="exp-modal-close"
+                onClick={() => setSelectedProject(null)}
+                aria-label="Close project dossier"
+                test-id="projects__modalClose_btn"
+              >
+                ✕
+              </button>
+
+              <div className="exp-modal-header">
+                <span className="exp-modal-badge">{selectedProject.type}</span>
+                <h3
+                  id="project-dossier-title"
+                  className="exp-modal-title"
+                  test-id="projects__modal_heading"
+                >
+                  {selectedProject.title}
+                </h3>
+              </div>
+
+              <div className="exp-modal-body">
+                <div className="exp-modal-section-title">
+                  PROJECT OVERVIEW &amp; ARCHITECTURE
+                </div>
+                <p className="project-modal-desc" test-id="projects__modal_desc">
+                  {selectedProject.desc}
+                </p>
+              </div>
+
+              <div className="exp-modal-footer">
+                <div className="exp-modal-section-title">TECHNICAL STACK</div>
+                <div className="tech-row">
+                  {selectedProject.tech.map((t) => (
+                    <span key={t} className="tech">
+                      {t}
+                    </span>
+                  ))}
+                </div>
+
+                <div className="project-modal-actions">
+                  {selectedProject.links?.code && (
+                    <a
+                      className="btn btn-primary"
+                      href={selectedProject.links.code}
+                      target="_blank"
+                      rel="noreferrer"
+                      test-id="projects__modalCode_link"
+                    >
+                      <GithubSvg className="icon" />
+                      View Source Code →
+                    </a>
+                  )}
+                  {selectedProject.links?.live && (
+                    <a
+                      className="btn"
+                      href={selectedProject.links.live}
+                      target="_blank"
+                      rel="noreferrer"
+                      test-id="projects__modalLive_link"
+                    >
+                      ↗ Open Live Deployment
+                    </a>
+                  )}
+                  {(selectedProject.type === 'Internal' ||
+                    (!selectedProject.links?.code && !selectedProject.links?.live)) && (
+                    <span
+                      className="icon-btn icon-btn-muted"
+                      test-id="projects__modalInternal_badge"
+                    >
+                      🔒 Internal Project — proprietary organization codebase
+                    </span>
+                  )}
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </section>
   );
 }
