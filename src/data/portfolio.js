@@ -18,7 +18,7 @@ export const profile = {
 };
 
 export const satellites = [
-  { label: 'Go & REST APIs', color: '#38bdf8', projectIndex: 0 },
+  { label: 'Go & REST APIs', color: '#38bdf8', projectIndex: 4 },
   { label: 'Java & Spring Boot', color: '#e76f51', projectIndex: 3 },
   { label: 'PostgreSQL & SQL', color: '#22c55e', projectIndex: 0 },
   { label: 'Redis & Caching', color: '#f59e0b', projectIndex: 1 },
@@ -350,13 +350,21 @@ export const projects = [
     featured: true,
   },
   {
-    title: 'Desktop Chat App',
-    type: 'Full Stack & WebSockets',
-    desc: 'A real-time messaging application with Firebase backend integration, enabling instant messaging, user session management, custom themes, media attachments, and user blocking in a responsive interface.',
-    tech: ['Next.js', 'Firebase', 'Tailwind CSS', 'WebSockets'],
+    title: 'Droplink — P2P File Transfer',
+    type: 'Full Stack & WebRTC',
+    desc: 'A privacy-first, peer-to-peer file transfer app that sends files directly between two browsers with no account, no install, and no copy left on a server. A lightweight in-memory Go pairing server introduces the devices, while files travel over an encrypted WebRTC connection. Supports link, QR code, and 8-character code pairing, number-match approval to block unseen joins, and SHA-256 integrity verification on arrival.',
+    tech: [
+      'Go',
+      'React',
+      'TypeScript',
+      'WebRTC',
+      'WebSockets',
+      'Vite',
+      'Docker',
+    ],
     links: {
       live: null,
-      code: 'https://github.com/kritagya20/chatApp',
+      code: 'https://github.com/kritagya20/Droplink',
     },
     featured: false,
   },
