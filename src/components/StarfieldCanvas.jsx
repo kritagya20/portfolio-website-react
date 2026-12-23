@@ -1,6 +1,9 @@
 import { useEffect, useRef } from 'react';
-import * as THREE from 'three';
 
+// Lightweight Canvas-2D cosmic starfield.
+// Replaces the former Three.js/WebGL implementation (~507 KB) with a hand-rolled
+// perspective projection that renders the same drifting star cube, warp-arrival
+// glide, mouse parallax and colored meteor waves at a fraction of the bytes.
 export default function StarfieldCanvas() {
   const canvasRef = useRef(null);
 
@@ -14,169 +17,132 @@ export default function StarfieldCanvas() {
     const isLowPowerDevice = isMobile || isSlowConnection || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) || prefersReducedMotion;
 
     const canvas = canvasRef.current;
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(
-      75,
-      window.innerWidth / window.innerHeight,
-      0.1,
-      1000
-    );
+    const ctx = canvas.getContext('2d', { alpha: true });
+    if (!ctx) return;
 
-    const renderer = new THREE.WebGLRenderer({
-      canvas: canvas,
-      alpha: true,
-      antialias: !isLowPowerDevice,
-    });
+    // ---- Viewport & backing-store sizing (DPR-aware) ----
+    const maxDpr = isLowPowerDevice ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    let vw = window.innerWidth;
+    let vh = window.innerHeight;
+    let cx = vw / 2;
+    let cy = vh / 2;
+    const FOV = 75 * (Math.PI / 180);
+    let focal = (vh / 2) / Math.tan(FOV / 2); // perspective focal length (matches a 75° frustum)
 
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(isLowPowerDevice ? 1 : Math.min(window.devicePixelRatio, 2));
+    const resizeCanvas = () => {
+      vw = window.innerWidth;
+      vh = window.innerHeight;
+      cx = vw / 2;
+      cy = vh / 2;
+      focal = (vh / 2) / Math.tan(FOV / 2);
+      canvas.width = Math.floor(vw * maxDpr);
+      canvas.height = Math.floor(vh * maxDpr);
+      canvas.style.width = `${vw}px`;
+      canvas.style.height = `${vh}px`;
+      ctx.setTransform(maxDpr, 0, 0, maxDpr, 0, 0);
+    };
+    resizeCanvas();
 
-    // Adaptive Star Particle Count: 900 on low power/mobile vs 3400 on high performance
-    const starsCount = isLowPowerDevice ? 900 : 3400;
-    const starsGeometry = new THREE.BufferGeometry();
-    const posArray = new Float32Array(starsCount * 3);
-
-    for (let i = 0; i < starsCount * 3; i++) {
-      posArray[i] = (Math.random() - 0.5) * 110;
+    // ---- Star cube: positions spread across a ±55 unit cube (same as before) ----
+    const starsCount = isLowPowerDevice ? 1300 : 5000;
+    const starX = new Float32Array(starsCount);
+    const starY = new Float32Array(starsCount);
+    const starZ = new Float32Array(starsCount);
+    for (let i = 0; i < starsCount; i++) {
+      starX[i] = (Math.random() - 0.5) * 110;
+      starY[i] = (Math.random() - 0.5) * 110;
+      starZ[i] = (Math.random() - 0.5) * 110;
     }
 
-    starsGeometry.setAttribute(
-      'position',
-      new THREE.BufferAttribute(posArray, 3)
-    );
-
-    function createStarTexture() {
+    // ---- Cached glowing star sprite (white core → soft purple halo), drawn with additive blending ----
+    const createStarSprite = () => {
       const texCanvas = document.createElement('canvas');
       const texSize = isLowPowerDevice ? 32 : 64;
       texCanvas.width = texSize;
       texCanvas.height = texSize;
-
-      const ctx = texCanvas.getContext('2d');
+      const tctx = texCanvas.getContext('2d');
       const center = texSize / 2;
       const radius = texSize * 0.45;
-
-      const gradient = ctx.createRadialGradient(center, center, 0, center, center, radius);
+      const gradient = tctx.createRadialGradient(center, center, 0, center, center, radius);
       gradient.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
       gradient.addColorStop(0.25, 'rgba(235, 240, 255, 0.75)');
       gradient.addColorStop(0.6, 'rgba(168, 85, 247, 0.3)');
       gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      tctx.beginPath();
+      tctx.arc(center, center, radius, 0, Math.PI * 2);
+      tctx.fillStyle = gradient;
+      tctx.fill();
+      return texCanvas;
+    };
+    const starSprite = createStarSprite();
+    const STAR_SPRITE_K = vh * 0.085; // pixel size factor; divided by depth for size attenuation
 
-      ctx.beginPath();
-      ctx.arc(center, center, radius, 0, Math.PI * 2);
-      ctx.fillStyle = gradient;
-      ctx.fill();
-
-      return new THREE.CanvasTexture(texCanvas);
-    }
-
-    const starTexture = createStarTexture();
-
-    const starsMaterial = new THREE.PointsMaterial({
-      size: isLowPowerDevice ? 0.45 : 0.34,
-      map: starTexture,
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.8,
-      blending: THREE.AdditiveBlending,
-      sizeAttenuation: true,
-      depthWrite: false,
-    });
-
-    const starMesh = new THREE.Points(starsGeometry, starsMaterial);
-    scene.add(starMesh);
-
-    // Initial Arrival Deceleration: camera glides smoothly forward as starfield eases into subtle ambient drift
+    // ---- Camera warp-arrival glide (eases forward then settles into calm drift) ----
     const mountTime = performance.now();
     const WARP_DURATION = prefersReducedMotion ? 0 : (isMobile ? 850 : 1300);
     const startCameraZ = prefersReducedMotion ? 20 : (isMobile ? 22.8 : 24.5);
     const targetCameraZ = 20;
+    let cameraZ = startCameraZ;
 
-    camera.position.z = startCameraZ;
+    // Accumulated starfield rotation (slow ambient drift)
+    let angleX = 0;
+    let angleY = 0;
 
-    // Advanced Dynamic Meteor Wave System
+    // ---- Meteor waves (screen-space shooting stars with fading tails) ----
+    const METEOR_COLORS = [
+      '56, 189, 248',  // sky blue
+      '192, 132, 252', // cosmic purple
+      '245, 158, 11',  // amber
+    ];
     const meteors = [];
 
-    function spawnMeteorWave() {
+    const spawnMeteorWave = () => {
       if (prefersReducedMotion) return;
       const count = isLowPowerDevice ? 1 : (Math.random() > 0.7 ? 2 : 1);
-      const isSameDirection = Math.random() > 0.4;
-
-      const baseDirX = Math.random() > 0.5 ? (Math.random() * 0.3 - 0.75) : (Math.random() * 0.3 + 0.45);
-      const baseDirY = -(Math.random() * 0.3 + 0.35);
+      const sameDir = Math.random() > 0.4;
+      const baseGoRight = Math.random() > 0.5;
 
       for (let c = 0; c < count; c++) {
-        const geometry = new THREE.BufferGeometry();
-        const tailPoints = isLowPowerDevice ? 12 : 22;
-
-        const dirX = isSameDirection
-          ? baseDirX
-          : (Math.random() > 0.5 ? (Math.random() * 0.3 - 0.75) : (Math.random() * 0.3 + 0.45));
-        const dirY = isSameDirection ? baseDirY : -(Math.random() * 0.3 + 0.35);
-
-        const speed = Math.random() * 1.2 + 1.1;
-
-        const startX = dirX < 0 ? (Math.random() * 30 + 5) : (Math.random() * -30 - 5);
-        const startY = Math.random() * 18 + 8;
-        const startZ = (Math.random() - 0.5) * 12;
-
-        const positions = new Float32Array(tailPoints * 3);
-        for (let i = 0; i < tailPoints; i++) {
-          positions[i * 3] = startX + i * (dirX * 0.45);
-          positions[i * 3 + 1] = startY + i * (dirY * 0.45);
-          positions[i * 3 + 2] = startZ + i * (-0.08 * 0.45);
-        }
-
-        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-
+        const goRight = sameDir ? baseGoRight : Math.random() > 0.5;
+        const speed = (Math.random() * 2.4 + 2.6) * (vw / 1280); // px/frame, scaled to viewport
+        const vx = (goRight ? 1 : -1) * speed * (0.72 + Math.random() * 0.4);
+        const vy = speed * (0.5 + Math.random() * 0.4); // downward
         const colorChoice = Math.random();
-        const color = colorChoice < 0.45 ? 0x38bdf8 : colorChoice < 0.85 ? 0xc084fc : 0xf59e0b;
-
-        const material = new THREE.LineBasicMaterial({
-          color: color,
-          transparent: true,
-          opacity: 0.65,
-          linewidth: isLowPowerDevice ? 1.5 : 2,
-          blending: THREE.AdditiveBlending,
-        });
-
-        const line = new THREE.Line(geometry, material);
-        scene.add(line);
+        const color = colorChoice < 0.45 ? METEOR_COLORS[0] : colorChoice < 0.85 ? METEOR_COLORS[1] : METEOR_COLORS[2];
 
         meteors.push({
-          mesh: line,
-          vx: dirX * speed * 1.3,
-          vy: dirY * speed * 1.3,
-          vz: -0.08 * speed,
+          x: goRight ? -120 : vw + 120,
+          y: Math.random() * vh * 0.3,
+          vx,
+          vy,
+          color,
           life: 1.0,
-          fadeSpeed: Math.random() * 0.012 + 0.018,
+          fade: Math.random() * 0.012 + 0.018,
+          len: isLowPowerDevice ? 70 : 130,
         });
       }
-    }
+    };
 
-    if (!prefersReducedMotion) {
-      spawnMeteorWave();
-    }
+    if (!prefersReducedMotion) spawnMeteorWave();
     let lastMeteorSpawn = Date.now();
     let nextMeteorInterval = isLowPowerDevice ? 25000 : Math.random() * 8000 + 18000;
 
+    // ---- Mouse parallax (desktop only) ----
     let targetMouseX = 0;
     let targetMouseY = 0;
     let currentInfluenceX = 0;
     let currentInfluenceY = 0;
     let isMouseActive = false;
     let inactivityTimer = null;
-
-    let windowHalfX = window.innerWidth / 2;
-    let windowHalfY = window.innerHeight / 2;
+    let windowHalfX = vw / 2;
+    let windowHalfY = vh / 2;
 
     const handleMouseMove = (event) => {
       if (isLowPowerDevice) return;
       targetMouseX = (event.clientX - windowHalfX) * 0.00004;
       targetMouseY = (event.clientY - windowHalfY) * 0.00004;
       isMouseActive = true;
-
       if (inactivityTimer) clearTimeout(inactivityTimer);
-
       inactivityTimer = setTimeout(() => {
         isMouseActive = false;
       }, 1200);
@@ -185,18 +151,13 @@ export default function StarfieldCanvas() {
     const handleResize = () => {
       windowHalfX = window.innerWidth / 2;
       windowHalfY = window.innerHeight / 2;
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
+      resizeCanvas();
     };
 
     let isTabVisible = !document.hidden;
-
     const handleVisibilityChange = () => {
       isTabVisible = !document.hidden;
-      if (isTabVisible) {
-        lastMeteorSpawn = Date.now();
-      }
+      if (isTabVisible) lastMeteorSpawn = Date.now();
     };
 
     // =========================================================================
@@ -211,18 +172,13 @@ export default function StarfieldCanvas() {
       const scrollY = window.scrollY;
       const heroHeight = window.innerHeight || 800;
 
-      // In Hero section
       if (scrollY < heroHeight * 0.7) {
         canvas.style.opacity = HERO_OPACITY;
-      } 
-      // Smooth transition zone as user scrolls out of Hero into About
-      else if (scrollY < heroHeight * 1.1) {
+      } else if (scrollY < heroHeight * 1.1) {
         const progress = (scrollY - heroHeight * 0.7) / (heroHeight * 0.4);
         const opacity = HERO_OPACITY - progress * (HERO_OPACITY - CONTENT_OPACITY);
         canvas.style.opacity = opacity.toFixed(3);
-      } 
-      // Constant subtle background opacity for all content sections (About -> Footer)
-      else {
+      } else {
         canvas.style.opacity = CONTENT_OPACITY;
       }
     };
@@ -238,65 +194,126 @@ export default function StarfieldCanvas() {
     const targetFps = isLowPowerDevice ? 30 : 60;
     const frameInterval = 1000 / targetFps;
 
+    const NEAR = 1; // near clip; stars behind the camera are skipped
+
+    const renderFrame = (timestamp) => {
+      const now = Date.now();
+
+      // Spawn the next meteor wave (gated to the hero region, like before)
+      if (!prefersReducedMotion && now - lastMeteorSpawn > nextMeteorInterval) {
+        if (window.scrollY < (window.innerHeight || 800) * 1.2) {
+          spawnMeteorWave();
+          lastMeteorSpawn = now;
+          nextMeteorInterval = isLowPowerDevice ? 25000 : Math.random() * 8000 + 18000;
+        }
+      }
+
+      // Smooth mouse-influence easing
+      const activeFactor = isMouseActive ? 1.0 : 0.0;
+      currentInfluenceX += (targetMouseX * activeFactor - currentInfluenceX) * 0.018;
+      currentInfluenceY += (targetMouseY * activeFactor - currentInfluenceY) * 0.018;
+
+      // Warp-arrival camera glide (startCameraZ -> 20) with quintic ease-out
+      const elapsedSinceMount = timestamp - mountTime;
+      let easeWarp = 0;
+      if (WARP_DURATION > 0 && elapsedSinceMount < WARP_DURATION) {
+        const warpProgress = elapsedSinceMount / WARP_DURATION;
+        const decay = 1 - warpProgress;
+        easeWarp = Math.pow(decay, 2.8);
+        cameraZ = targetCameraZ + (startCameraZ - targetCameraZ) * easeWarp;
+      } else if (cameraZ !== targetCameraZ) {
+        cameraZ = targetCameraZ;
+      }
+
+      // Rotation increments: base ambient drift + warp boost + mouse parallax
+      const warpBoostY = 0.0024 * easeWarp;
+      const warpBoostX = 0.0012 * easeWarp;
+      angleY += 0.00012 + warpBoostY + currentInfluenceX;
+      angleX += 0.00006 + warpBoostX + currentInfluenceY;
+
+      const cosY = Math.cos(angleY);
+      const sinY = Math.sin(angleY);
+      const cosX = Math.cos(angleX);
+      const sinX = Math.sin(angleX);
+
+      ctx.clearRect(0, 0, vw, vh);
+      ctx.globalCompositeOperation = 'lighter';
+
+      // ---- Stars ----
+      for (let i = 0; i < starsCount; i++) {
+        const x0 = starX[i];
+        const y0 = starY[i];
+        const z0 = starZ[i];
+
+        // Rotate around Y, then X
+        const x1 = x0 * cosY + z0 * sinY;
+        const z1 = -x0 * sinY + z0 * cosY;
+        const y1 = y0 * cosX - z1 * sinX;
+        const z2 = y0 * sinX + z1 * cosX;
+
+        const zCam = cameraZ - z2;
+        if (zCam < NEAR) continue; // behind camera
+
+        const scale = focal / zCam;
+        const px = cx + x1 * scale;
+        const py = cy - y1 * scale;
+        if (px < -60 || px > vw + 60 || py < -60 || py > vh + 60) continue;
+
+        let size = STAR_SPRITE_K / zCam;
+        if (size < 0.5) size = 0.5;
+        else if (size > 60) size = 60;
+
+        // Depth-based brightness (nearer = brighter), capped for a calm field
+        let alpha = 1 - (zCam - NEAR) / 72;
+        if (alpha < 0.35) alpha = 0.35;
+        else if (alpha > 1) alpha = 1;
+        ctx.globalAlpha = alpha * 0.8;
+
+        const half = size / 2;
+        ctx.drawImage(starSprite, px - half, py - half, size, size);
+      }
+
+      // ---- Meteors ----
+      ctx.globalAlpha = 1;
+      ctx.lineCap = 'round';
+      ctx.lineWidth = isLowPowerDevice ? 1.5 : 2;
+      for (let i = meteors.length - 1; i >= 0; i--) {
+        const m = meteors[i];
+        m.x += m.vx;
+        m.y += m.vy;
+        m.life -= m.fade;
+
+        if (m.life <= 0 || m.x < -200 || m.x > vw + 200 || m.y > vh + 200) {
+          meteors.splice(i, 1);
+          continue;
+        }
+
+        const mag = Math.hypot(m.vx, m.vy) || 1;
+        const ux = m.vx / mag;
+        const uy = m.vy / mag;
+        const tx = m.x - ux * m.len;
+        const ty = m.y - uy * m.len;
+
+        const grad = ctx.createLinearGradient(m.x, m.y, tx, ty);
+        grad.addColorStop(0, `rgba(${m.color}, ${(0.65 * m.life).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${m.color}, 0)`);
+        ctx.strokeStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(m.x, m.y);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+      }
+
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+    };
+
     const animate = (timestamp) => {
       if (isTabVisible) {
         const elapsed = timestamp - lastFrameTime;
-
         if (!isLowPowerDevice || elapsed >= frameInterval) {
           lastFrameTime = timestamp - (elapsed % frameInterval);
-          const now = Date.now();
-
-          if (!prefersReducedMotion && now - lastMeteorSpawn > nextMeteorInterval) {
-            if (window.scrollY < (window.innerHeight || 800) * 1.2) {
-              spawnMeteorWave();
-              lastMeteorSpawn = now;
-              nextMeteorInterval = isLowPowerDevice ? 25000 : Math.random() * 8000 + 18000;
-            }
-          }
-
-          for (let i = meteors.length - 1; i >= 0; i--) {
-            const m = meteors[i];
-            m.mesh.position.x += m.vx;
-            m.mesh.position.y += m.vy;
-            m.mesh.position.z += m.vz;
-            m.life -= m.fadeSpeed;
-            m.mesh.material.opacity = m.life;
-
-            if (m.life <= 0) {
-              scene.remove(m.mesh);
-              m.mesh.geometry.dispose();
-              m.mesh.material.dispose();
-              meteors.splice(i, 1);
-            }
-          }
-
-          const activeFactor = isMouseActive ? 1.0 : 0.0;
-
-          currentInfluenceX += (targetMouseX * activeFactor - currentInfluenceX) * 0.018;
-          currentInfluenceY += (targetMouseY * activeFactor - currentInfluenceY) * 0.018;
-
-          // Smooth camera arrival ease (startCameraZ -> 20.0)
-          const elapsedSinceMount = timestamp - mountTime;
-          let easeWarp = 0;
-
-          if (WARP_DURATION > 0 && elapsedSinceMount < WARP_DURATION) {
-            const warpProgress = elapsedSinceMount / WARP_DURATION;
-            // Smooth quintic ease-out deceleration curve
-            const decay = 1 - warpProgress;
-            easeWarp = Math.pow(decay, 2.8);
-            camera.position.z = targetCameraZ + (startCameraZ - targetCameraZ) * easeWarp;
-          } else if (camera.position.z !== targetCameraZ) {
-            camera.position.z = targetCameraZ;
-          }
-
-          // Initial brisk cosmic glide softly decelerating into calm perpetual ambient drift
-          const warpBoostY = 0.0024 * easeWarp;
-          const warpBoostX = 0.0012 * easeWarp;
-
-          starMesh.rotation.y += 0.00012 + warpBoostY + currentInfluenceX;
-          starMesh.rotation.x += 0.00006 + warpBoostX + currentInfluenceY;
-
-          renderer.render(scene, camera);
+          renderFrame(timestamp);
         }
       }
       animationFrameId = requestAnimationFrame(animate);
@@ -311,15 +328,7 @@ export default function StarfieldCanvas() {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('resize', handleResize);
-      meteors.forEach((m) => {
-        scene.remove(m.mesh);
-        m.mesh.geometry.dispose();
-        m.mesh.material.dispose();
-      });
-      starsGeometry.dispose();
-      starsMaterial.dispose();
-      starTexture.dispose();
-      renderer.dispose();
+      meteors.length = 0;
     };
   }, []);
 
