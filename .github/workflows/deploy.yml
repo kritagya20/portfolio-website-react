@@ -94,3 +94,24 @@ jobs:
         uses: actions/deploy-pages@v4
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
+
+      # After a successful deploy, ask the multi-tenant-web-automation repo to run
+      # its portfolio-site prod smoke suite against the freshly deployed site.
+      # Requires repo secret AUTOMATION_DISPATCH_TOKEN (PAT with write access to the
+      # automation repo). If the secret is absent the step no-ops instead of failing.
+      - name: Trigger automation smoke tests
+        if: success()
+        env:
+          DISPATCH_TOKEN: ${{ secrets.AUTOMATION_DISPATCH_TOKEN }}
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          if [ -z "$DISPATCH_TOKEN" ]; then
+            echo "AUTOMATION_DISPATCH_TOKEN not set - skipping automation trigger."
+            exit 0
+          fi
+          curl -sSL -X POST \
+            -H "Authorization: Bearer $DISPATCH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/kritagya20/multi-tenant-web-automation/dispatches" \
+            -d "{\"event_type\":\"portfolio-deployed\",\"client_payload\":{\"url\":\"$PAGE_URL\",\"sha\":\"${{ github.sha }}\",\"env\":\"prod\"}}" \
+            -o /dev/null -w "dispatch -> %{http_code}\n"
