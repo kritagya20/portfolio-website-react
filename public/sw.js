@@ -28,18 +28,14 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Fetch Event - Bypass cache for stats/cross-origin, Network-First for HTML, Stale-While-Revalidate for assets
+// Fetch Event - Bypass cache for cross-origin, Network-First for HTML, Stale-While-Revalidate for assets
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
   const requestUrl = event.request.url;
 
-  // Never intercept visitor-stats.json or cross-origin requests (e.g. raw.githubusercontent.com)
-  // so browser cache: 'no-store' and cache-busting query params hit the live origin directly
-  if (
-    requestUrl.includes('visitor-stats.json') ||
-    !requestUrl.startsWith(self.location.origin)
-  ) {
+  // Never intercept cross-origin requests
+  if (!requestUrl.startsWith(self.location.origin)) {
     return;
   }
 

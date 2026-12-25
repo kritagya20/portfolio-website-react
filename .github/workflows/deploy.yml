@@ -58,6 +58,9 @@ jobs:
           retention-days: 30
 
       - name: Build project
+        env:
+          # A secret, so that the public build log hides it
+          VITE_VISITOR_INITIAL_VIEWS: ${{ secrets.VISITOR_INITIAL_VIEWS }}
         run: npm run build
 
       - name: Setup Pages
