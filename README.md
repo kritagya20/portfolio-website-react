@@ -25,6 +25,7 @@ A personal portfolio website built with **React 18**, **Three.js**, and **Vanill
 - **Contact Channel & Validation System**: Direct email, phone, and resume channels paired with an interactive message terminal featuring per-field regex validation, dynamic error clearing, and animated transmission feedback toasts.
 - **Glassmorphic Floating Socials Dock**: Desktop floating glass dock with glowing vertical Starlight Energy Line and sliding tooltip badges (`GitHub`, `LeetCode`, `Medium`, `LinkedIn`, `Mail`), bounded within a `1440px` max-width container layout.
 - **Unified Responsive Mobile Drawer**: Tablet/Mobile breakpoint (`<= 1024px`) rendering a glass top bar (theme toggle & menu hamburger) and a slide-out navigation drawer with embedded social links and scroll lock.
+- **Live View Counter**: Footer count from the [Visitor Counter Service](https://github.com/kritagya20/Visitor-Counter-Service), recorded once per page load.
 - **Global Cross-Browser Scrollbar Hiding**: Completely hidden scrollbars across Chrome, Safari, Firefox, Edge, iOS Safari, and Android Chrome while preserving smooth scrolling.
 
 ---
@@ -39,14 +40,10 @@ Portfolio-main/
 ├── vite.config.js                       # Vite build configuration & chunk splitting
 ├── README.md                            # Comprehensive project & testing documentation
 ├── .github/
-│   ├── workflows/
-│   │   ├── deploy.yml                   # CI/CD: Automated Playwright E2E testing & GitHub Pages deployment
-│   │   └── traffic-collector.yml        # Daily cron workflow collecting GitHub traffic statistics
-│   └── scripts/
-│       └── update-visitor-stats.js      # Visitor statistics data aggregator & rolling average fallback
+│   └── workflows/
+│       └── deploy.yml                   # CI/CD: Automated Playwright E2E testing & GitHub Pages deployment
 ├── public/                              # Static public assets
 │   ├── Resume_Kritagya_Singh_Chouhan.pdf # Downloadable resume PDF
-│   ├── visitor-stats.json               # Aggregated traffic metrics & historical views
 │   ├── robots.txt                       # Search engine crawler policies
 │   ├── sitemap.xml                      # Canonical URL index
 │   └── sw.js                            # Offline service worker cache
@@ -78,6 +75,7 @@ Portfolio-main/
 │   │   └── useScrollLock.js             # Viewport-safe background scroll lock hook
 │   ├── utils/                           # Helper utilities
 │   │   ├── formatters.js                # Number and string formatting helpers
+│   │   ├── visitorCounter.js            # Records the visit & returns the site's total views
 │   │   └── dateFormatter.jsx            # Dynamic date and time presentation
 │   ├── icon_jsx/                        # Reusable SVG vector icon components
 │   │   ├── GithubSvg.jsx
@@ -236,31 +234,18 @@ The full test suite can be executed locally via `npm run test:e2e`. All 62 test 
 
 ---
 
-## Persistent Visitor Counter & Traffic Collector
+## Visitor Counter
 
-This project implements an automated persistent visitor counter system to overcome GitHub Pages 14-day traffic view retention limit.
+The footer shows the site's total views from the [Visitor Counter Service](https://github.com/kritagya20/Visitor-Counter-Service). `src/utils/visitorCounter.js` records one visit per page load and returns the new total. If the service does not answer within 5 seconds, the footer shows the number in `VITE_VISITOR_INITIAL_VIEWS`, or `...` if it is not set.
 
-### Architecture Overview
+Only the production build calls the live service, and the service accepts visits only from the deployed site. Development and E2E tests show that number too.
 
-1. **Data Persistence (`public/visitor-stats.json`)**: Tracks totalViews and totalUniques along with daily historical breakdowns.
-2. **Collector Script (`.github/scripts/update-visitor-stats.js`)**: Fetches GitHub REST API (`GET /repos/{owner}/{repo}/traffic/views`). If the API call fails or token expires, a fallback algorithm calculates rolling daily averages from past weeks and backfills missing days.
-3. **Daily Cron Collector (`.github/workflows/traffic-collector.yml`)**: Runs automatically at midnight UTC (`cron: '0 0 * * *'`), updating `public/visitor-stats.json` and committing changes to `main`.
-4. **CI/CD Quality Gate (`.github/workflows/deploy.yml`)**: Playwright Chromium is installed and all 62 E2E tests are executed on **every push to `main`**, preventing deployment if tests fail.
+| Variable | Purpose |
+| :--- | :--- |
+| `VITE_VISITOR_INITIAL_VIEWS` | Number shown when the service does not answer. The deploy workflow reads it from the repository secret `VISITOR_INITIAL_VIEWS` |
+| `VITE_VISITOR_API_URL` | Address of a local copy of the service, for development only |
 
-### How to Run the Collector Manually
-
-You can manually trigger the visitor traffic update at any time:
-
-#### Option A: Manual Trigger via GitHub Actions (Recommended)
-1. Navigate to the **Actions** tab in GitHub.
-2. Select **Update Visitor Traffic Stats** from the workflow list.
-3. Click the **Run workflow** dropdown, choose branch **main**, and trigger execution.
-
-#### Option B: Local Command Execution
-```bash
-# Run with local GitHub Personal Access Token
-TRAFFIC_TOKEN=github_pat_your_token node .github/scripts/update-visitor-stats.js
-```
+For local use, copy `.env.example` to `.env.local` and fill in the values.
 
 ---
 
