@@ -242,7 +242,7 @@ Only the production build calls the live service, and the service accepts visits
 
 | Variable | Purpose |
 | :--- | :--- |
-| `VITE_VISITOR_INITIAL_VIEWS` | Number shown when the service does not answer. The deploy workflow reads it from the repository secret `VISITOR_INITIAL_VIEWS` |
+| `VITE_VISITOR_INITIAL_VIEWS` | Number shown when the service does not answer. The deploy workflow reads it from the repository secret `VITE_VISITOR_INITIAL_VIEWS` |
 | `VITE_VISITOR_API_URL` | Address of a local copy of the service, for development only |
 
 For local use, copy `.env.example` to `.env.local` and fill in the values.
