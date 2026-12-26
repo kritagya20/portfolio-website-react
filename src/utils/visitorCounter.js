@@ -2,8 +2,9 @@ const LIVE_API_URL = 'https://visitor-counter-service.vercel.app';
 // Development and tests never call the live API. Set VITE_VISITOR_API_URL to use a local one.
 const API_URL = import.meta.env.VITE_VISITOR_API_URL || (import.meta.env.PROD ? LIVE_API_URL : '');
 
-// Shown when the API cannot be reached. Without it, the footer keeps its "..." placeholder.
-const INITIAL_VIEWS = Number(import.meta.env.VITE_VISITOR_INITIAL_VIEWS) || null;
+// Views from before the service started counting, added to its total. Do not also set them as the service's
+// starting counts, or they are counted twice.
+const INITIAL_VIEWS = Number(import.meta.env.VITE_VISITOR_INITIAL_VIEWS) || 0;
 
 // Each browser is counted once in this period, so a refresh shows the latest number without raising it
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -11,6 +12,12 @@ const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const CACHE_KEY = 'kritagya-portfolio-visit';
 
 let visit = null;
+
+// Only the service's own total is saved, so INITIAL_VIEWS is added here, just before the number is shown.
+// With nothing to show, the footer keeps its "..." placeholder.
+function withInitialViews(serviceTotal = 0) {
+  return serviceTotal + INITIAL_VIEWS || null;
+}
 
 function readSavedVisit() {
   try {
@@ -83,17 +90,19 @@ async function refreshTotal(saved) {
  * Every call shares one request, because React's strict mode runs effects twice. A failed visit is
  * not sent again until the next page load, because it may already have been counted.
  *
- * @returns {Promise<number|null>} Total views. If the API cannot be reached, the last number this
- * browser was given, or INITIAL_VIEWS if there is none
+ * @returns {Promise<number|null>} The service's total plus INITIAL_VIEWS. If the API cannot be reached,
+ * the last total this browser was given is used, or INITIAL_VIEWS alone if there is none
  */
 export function recordVisit() {
-  if (!API_URL) return Promise.resolve(INITIAL_VIEWS);
+  if (!API_URL) return Promise.resolve(withInitialViews());
   if (visit) return visit;
 
   const saved = readSavedVisit();
-  visit = (saved?.isFresh ? refreshTotal(saved) : countVisit()).catch((err) => {
-    console.warn('[Footer] Visitor counter unavailable:', err.message);
-    return saved?.totalViews ?? INITIAL_VIEWS;
-  });
+  visit = (saved?.isFresh ? refreshTotal(saved) : countVisit())
+    .catch((err) => {
+      console.warn('[Footer] Visitor counter unavailable:', err.message);
+      return saved?.totalViews;
+    })
+    .then(withInitialViews);
   return visit;
 }

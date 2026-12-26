@@ -236,13 +236,13 @@ The full test suite can be executed locally via `npm run test:e2e`. All 62 test 
 
 ## Visitor Counter
 
-The footer shows the site's total views from the [Visitor Counter Service](https://github.com/kritagya20/Visitor-Counter-Service). `src/utils/visitorCounter.js` records a visit and saves the new total in `localStorage`. For the next 24 hours, a refresh in that browser only reads the latest total, so it shows other people's visits without raising the count. That total can be about 15 seconds behind, because the service caches it. If the service does not answer within 5 seconds, the footer shows the last saved number, even an expired one. Without one, it shows the number in `VITE_VISITOR_INITIAL_VIEWS`, or `...` if it is not set.
+The footer shows the site's total views from the [Visitor Counter Service](https://github.com/kritagya20/Visitor-Counter-Service). `src/utils/visitorCounter.js` records a visit and saves the new total in `localStorage`. For the next 24 hours, a refresh in that browser only reads the latest total, so it shows other people's visits without raising the count. That total can be about 15 seconds behind, because the service caches it. If the service does not answer within 5 seconds, the footer shows the last saved number, even an expired one. `VITE_VISITOR_INITIAL_VIEWS` is added to every total. If there is no total, the footer shows that number alone, or `...` if it is not set.
 
 Only the production build calls the live service, and the service accepts visits only from the deployed site. Development and E2E tests show that number too.
 
 | Variable | Purpose |
 | :--- | :--- |
-| `VITE_VISITOR_INITIAL_VIEWS` | Number shown when the service does not answer. The deploy workflow reads it from the repository secret `VITE_VISITOR_INITIAL_VIEWS` |
+| `VITE_VISITOR_INITIAL_VIEWS` | Views from before the service started counting, added to its total. Do not also set them as the service's starting counts, or they are counted twice. The deploy workflow reads it from the repository secret `VITE_VISITOR_INITIAL_VIEWS` |
 | `VITE_VISITOR_API_URL` | Address of a local copy of the service, for development only |
 
 For local use, copy `.env.example` to `.env.local` and fill in the values.
