@@ -25,7 +25,7 @@ A personal portfolio website built with **React 18**, **Three.js**, and **Vanill
 - **Contact Channel & Validation System**: Direct email, phone, and resume channels paired with an interactive message terminal featuring per-field regex validation, dynamic error clearing, and animated transmission feedback toasts.
 - **Glassmorphic Floating Socials Dock**: Desktop floating glass dock with glowing vertical Starlight Energy Line and sliding tooltip badges (`GitHub`, `LeetCode`, `Medium`, `LinkedIn`, `Mail`), bounded within a `1440px` max-width container layout.
 - **Unified Responsive Mobile Drawer**: Tablet/Mobile breakpoint (`<= 1024px`) rendering a glass top bar (theme toggle & menu hamburger) and a slide-out navigation drawer with embedded social links and scroll lock.
-- **Live View Counter**: Footer count from the [Visitor Counter Service](https://github.com/kritagya20/Visitor-Counter-Service), recorded once per page load.
+- **Live View Counter**: Footer count from the [Visitor Counter Service](https://github.com/kritagya20/Visitor-Counter-Service), recorded once per browser every 24 hours and updated on every page load.
 - **Global Cross-Browser Scrollbar Hiding**: Completely hidden scrollbars across Chrome, Safari, Firefox, Edge, iOS Safari, and Android Chrome while preserving smooth scrolling.
 
 ---
@@ -236,7 +236,7 @@ The full test suite can be executed locally via `npm run test:e2e`. All 62 test 
 
 ## Visitor Counter
 
-The footer shows the site's total views from the [Visitor Counter Service](https://github.com/kritagya20/Visitor-Counter-Service). `src/utils/visitorCounter.js` records one visit per page load and returns the new total. If the service does not answer within 5 seconds, the footer shows the number in `VITE_VISITOR_INITIAL_VIEWS`, or `...` if it is not set.
+The footer shows the site's total views from the [Visitor Counter Service](https://github.com/kritagya20/Visitor-Counter-Service). `src/utils/visitorCounter.js` records a visit and saves the new total in `localStorage`. For the next 24 hours, a refresh in that browser only reads the latest total, so it shows other people's visits without raising the count. That total can be about 15 seconds behind, because the service caches it. If the service does not answer within 5 seconds, the footer shows the last saved number, even an expired one. Without one, it shows the number in `VITE_VISITOR_INITIAL_VIEWS`, or `...` if it is not set.
 
 Only the production build calls the live service, and the service accepts visits only from the deployed site. Development and E2E tests show that number too.
 
