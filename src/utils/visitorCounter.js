@@ -5,7 +5,32 @@ const API_URL = import.meta.env.VITE_VISITOR_API_URL || (import.meta.env.PROD ? 
 // Shown when the API cannot be reached. Without it, the footer keeps its "..." placeholder.
 const INITIAL_VIEWS = Number(import.meta.env.VITE_VISITOR_INITIAL_VIEWS) || null;
 
+// Each browser is counted once in this period, so a refresh does not raise the number
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+// Every site on the same github.io address shares localStorage, so the key names this one
+const CACHE_KEY = 'kritagya-portfolio-visit';
+
 let visit = null;
+
+function readSavedVisit() {
+  try {
+    const { totalViews, countedAt } = JSON.parse(localStorage.getItem(CACHE_KEY));
+    if (!Number.isFinite(totalViews)) return null;
+
+    const age = Date.now() - countedAt;
+    return { totalViews, isFresh: age >= 0 && age < CACHE_TTL_MS };
+  } catch {
+    return null; // Nothing saved, unreadable data, or storage is blocked
+  }
+}
+
+function saveVisit(totalViews) {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ totalViews, countedAt: Date.now() }));
+  } catch {
+    // Storage is blocked or full: every page load is counted
+  }
+}
 
 function getReferrerOrigin() {
   try {
@@ -37,18 +62,29 @@ async function sendVisit() {
 }
 
 /**
- * Records this page load and returns the site's total views.
+ * Records a visit, at most once per browser every 24 hours, and returns the site's total views.
+ * Until then, the browser keeps the number it was given.
  * Every call shares one request, because React's strict mode runs effects twice. A failed visit is
- * never sent again, because it may already have been counted.
+ * not sent again until the next page load, because it may already have been counted.
  *
- * @returns {Promise<number|null>} Total views, or INITIAL_VIEWS if the API cannot be reached
+ * @returns {Promise<number|null>} Total views. If the API cannot be reached, the last number this
+ * browser was given, or INITIAL_VIEWS if there is none
  */
 export function recordVisit() {
   if (!API_URL) return Promise.resolve(INITIAL_VIEWS);
+  if (visit) return visit;
 
-  visit ??= sendVisit().catch((err) => {
-    console.warn('[Footer] Visitor counter unavailable:', err.message);
-    return INITIAL_VIEWS;
-  });
+  const saved = readSavedVisit();
+  if (saved?.isFresh) return Promise.resolve(saved.totalViews);
+
+  visit = sendVisit()
+    .then((totalViews) => {
+      saveVisit(totalViews);
+      return totalViews;
+    })
+    .catch((err) => {
+      console.warn('[Footer] Visitor counter unavailable:', err.message);
+      return saved?.totalViews ?? INITIAL_VIEWS;
+    });
   return visit;
 }
